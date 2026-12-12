@@ -4,9 +4,18 @@ import { decryptBytes, FileMeta } from "@/lib/crypto";
 import { supabase } from "@/lib/supabase";
 
 async function fetchPlain(f: FileMeta, key: Uint8Array) {
-  const { data, error } = await supabase.storage.from("attachments").download(f.path);
-  if (error) throw error;
-  const plain = decryptBytes(new Uint8Array(await data.arrayBuffer()), f.nonce, key);
+  let bytes: Uint8Array;
+  if (f.b) {
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = await fetch(`/api/attach?path=${encodeURIComponent(f.path)}`, { headers: { Authorization: `Bearer ${session?.access_token}` } });
+    if (!res.ok) throw new Error("download failed");
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } else {
+    const { data, error } = await supabase.storage.from("attachments").download(f.path);
+    if (error) throw error;
+    bytes = new Uint8Array(await data.arrayBuffer());
+  }
+  const plain = decryptBytes(bytes, f.nonce, key);
   if (!plain) throw new Error("decrypt failed");
   return URL.createObjectURL(new Blob([plain as BlobPart], { type: f.type }));
 }

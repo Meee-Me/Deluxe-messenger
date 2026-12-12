@@ -1,4 +1,5 @@
 "use client";
+import { put } from "@vercel/blob/client";
 import { FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { encryptBytes, FileMeta, newMessageKey, open, Payload, publicFromSecret, seal } from "@/lib/crypto";
 import type { Me } from "@/lib/identity";
@@ -120,10 +121,20 @@ export default function Chat({ me }: { me: Me }) {
       if (file) {
         if (file.size > MAX_FILE) throw new Error("File too large (20 MB max).");
         const enc = encryptBytes(new Uint8Array(await file.arrayBuffer()), key);
-        const path = `${active.id}/${crypto.randomUUID()}`;
-        const up = await supabase.storage.from("attachments").upload(path, enc.data, { contentType: "application/octet-stream" });
-        if (up.error) throw up.error;
-        payload.file = { path, nonce: enc.nonce, name: file.name, type: file.type || "application/octet-stream", size: file.size } satisfies FileMeta;
+        const meta = { nonce: enc.nonce, name: file.name, type: file.type || "application/octet-stream", size: file.size };
+        // Vercel Blob when it is connected (the route answers 503 when not), otherwise Supabase Storage.
+        const { data: { session } } = await supabase.auth.getSession();
+        const grant = await fetch("/api/attach", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` }, body: JSON.stringify({ conversation: active.id, size: enc.data.length }) });
+        if (grant.ok) {
+          const g = await grant.json();
+          await put(g.pathname, new Blob([enc.data as BlobPart]), { access: "private", token: g.token, contentType: "application/octet-stream", multipart: enc.data.length > 8_000_000 });
+          payload.file = { path: g.pathname, b: 1, ...meta } satisfies FileMeta;
+        } else if (grant.status === 503) {
+          const path = `${active.id}/${crypto.randomUUID()}`;
+          const up = await supabase.storage.from("attachments").upload(path, enc.data, { contentType: "application/octet-stream" });
+          if (up.error) throw up.error;
+          payload.file = { path, ...meta } satisfies FileMeta;
+        } else throw new Error("The file could not be uploaded.");
       }
       const recipients = Object.fromEntries(active.participants.map((p) => [p.user_id, p.users.public_key]));
       const { error } = await supabase.from("messages").insert({ conversation_id: active.id, sender_id: me.id, once, ...seal(payload, key, recipients, me.sec) });
