@@ -7,7 +7,7 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 
 Deno.serve((req) =>
   handle(req, {
-    mainUrl: (Deno.env.get("DELUXE_MAIN_URL") ?? "https://deluxe-main.vercel.app").replace(/\/+$/, ""),
+    mainUrl: (Deno.env.get("DELUXE_MAIN_URL") ?? "https://deluxemain.com").replace(/\/+$/, ""),
     app: Deno.env.get("DELUXE_APP") ?? "messenger",
     fetch,
     tokenHashFor: tokenHashFor(admin),

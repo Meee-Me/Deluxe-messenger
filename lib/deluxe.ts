@@ -2,7 +2,7 @@ import { supabase } from "./supabase";
 
 // Sign in with Deluxe Main. This is the same handoff deluxe.js does, written here on purpose:
 // a script loaded from another site could read the encryption keys kept in this browser.
-const MAIN = "https://deluxe-main.vercel.app";
+const MAIN = "https://deluxemain.com";
 const APP = "messenger"; // must match the entry in Deluxe Main's worker/apps.js
 
 /** Sends the person to Deluxe Main; they come back here with a one-use code in the URL. */
